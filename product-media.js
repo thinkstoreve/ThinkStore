@@ -1,5 +1,36 @@
 (()=>{
  let current=null,zoom=null;
+ let productLink=null;
+ window.tsSetProductLink=function(product){
+  const url=new URL('/',location.origin);
+  url.searchParams.set('producto',String(product.id));
+  productLink=url;
+  const currentUrl=new URL(location.href);
+  currentUrl.searchParams.delete('producto_nombre');
+  currentUrl.searchParams.set('producto',String(product.id));
+  if(currentUrl.href!==location.href)history.replaceState(history.state,'',currentUrl);
+  const copy=document.getElementById('tsCopyProductLink');
+  if(copy)copy.textContent='Copiar enlace del producto';
+ };
+ async function copyProductLink(event){
+  if(!productLink)return;
+  const button=event.currentTarget;
+  const link=productLink.href;
+  try{
+   await navigator.clipboard.writeText(link);
+   if(productLink?.href===link)button.textContent='Enlace copiado';
+  }catch{
+   window.prompt('Copia el enlace del producto',link);
+  }
+ }
+ function clearProductLink(){
+  if(!productLink)return;
+  productLink=null;
+  const url=new URL(location.href);
+  url.searchParams.delete('producto');
+  url.searchParams.delete('producto_nombre');
+  if(url.href!==location.href)history.replaceState(history.state,'',url);
+ }
  function openZoom(){
   const main=document.getElementById('mainImg');if(!main?.src)return;
   const dialog=document.createElement('dialog');dialog.className='ts-image-zoom';dialog.setAttribute('aria-label','Ampliar imagen del producto');
@@ -24,6 +55,12 @@
  // Pause product media when its modal closes or the browser tab loses visibility.
  const pause=()=>document.querySelectorAll('#tsProductMediaTools video').forEach(v=>v.pause());
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
- const init=()=>{const modal=document.getElementById('modal');if(modal)new MutationObserver(()=>{if(!modal.classList.contains('open'))pause();}).observe(modal,{attributes:true,attributeFilter:['class']});};
+ const init=()=>{
+  document.getElementById('tsCopyProductLink')?.addEventListener('click',copyProductLink);
+  const modal=document.getElementById('modal');
+  if(modal)new MutationObserver(()=>{
+   if(!modal.classList.contains('open')){pause();clearProductLink();}
+  }).observe(modal,{attributes:true,attributeFilter:['class']});
+ };
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

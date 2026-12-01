@@ -3550,13 +3550,25 @@ function scrollToCatalogV2(){
 window.addEventListener('load', ()=>{ setTimeout(renderFeaturedV2, 300); });
 
 /* V15.35 · enlaces directos desde Thinky */
+let tsPendingProductLink;
+window.tsRetryProductDeepLink=function(){
+  const pending=tsPendingProductLink;
+  if(!pending || pending.search!==location.search)return false;
+  const list=typeof productsV2==='function'?productsV2():[];
+  const product=list.find(p=>String(p.id)===pending.id) ||
+    (pending.name && list.find(p=>tsCatalogNorm(p.name)===tsCatalogNorm(pending.name)));
+  if(!product)return false;
+  tsPendingProductLink=null;
+  openProductFromV2(product.id);
+  return true;
+};
 window.tsHandleChatbotCatalogDeepLink=function(){
   try{
     const q=new URLSearchParams(location.search),pid=q.get('producto'),pname=q.get('producto_nombre'),cat=q.get('categoria');
     if(cat&&typeof openCategoryModalV2==='function')setTimeout(()=>openCategoryModalV2(cat),500);
     if(pid||pname){
-      const open=()=>{const list=typeof productsV2==='function'?productsV2():[];const p=list.find(x=>String(x.id)===String(pid))||list.find(x=>tsCatalogNorm(x.name)===tsCatalogNorm(pname));if(p&&typeof openProductFromV2==='function'){openProductFromV2(p.id);return true}return false};
-      setTimeout(()=>{if(!open())setTimeout(open,950)},650);
+      tsPendingProductLink={id:pid,name:pname,search:location.search};
+      setTimeout(()=>{if(!window.tsRetryProductDeepLink())setTimeout(window.tsRetryProductDeepLink,950)},650);
     }
   }catch(e){}
 };
@@ -6093,6 +6105,7 @@ window.addEventListener('load', ()=>{
       for(const p of data.inventory_products||[]){if(Number.isInteger(p.spec_index))p.official_specifications=data.specifications?.[p.spec_index];}
       tsInventoryCatalogProducts=tsBuildInventoryCatalog(data.variants,data.catalog_products||[],data.catalog_images||[],data.inventory_products||[]);
       window.tsInventoryCatalogProducts=tsInventoryCatalogProducts;
+      window.tsRetryProductDeepLink?.();
       // Mantiene también el precio mínimo en los objetos locales para compatibilidad con módulos antiguos.
       const lists=[];
       try{if(Array.isArray(PRODUCTS))lists.push(PRODUCTS)}catch(e){}
@@ -6366,6 +6379,7 @@ window.addEventListener('load', ()=>{
       modal.style.zIndex='100000';
       modal.removeAttribute('aria-hidden');
       modal.scrollTop=0;
+      window.tsSetProductLink?.(p);
       return true;
     }catch(err){
       console.error('ThinkStore abrir producto:',err);
