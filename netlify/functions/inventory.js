@@ -15,6 +15,13 @@ exports.handler=async(event)=>{
     try{return r(200,await osOfficialSpecs(event.queryStringParameters));}
     catch(error){return r(422,{ok:false,error:error.name==='AbortError'?'La fuente oficial tardó demasiado. Vuelve a intentarlo.':error.message||'No se pudo consultar la fuente oficial.'});}
   }
+  const catalogClientId = process.env.CATALOG_ACCESS_CLIENT_ID;
+  const catalogClientSecret = process.env.CATALOG_ACCESS_CLIENT_SECRET;
+  const query = event.queryStringParameters || {};
+  if (event.httpMethod === 'GET' && query.view === 'catalog' && !query.sku &&
+      (catalogClientId || catalogClientSecret)) {
+    return readPilotCatalog(catalogClientId, catalogClientSecret);
+  }
   const url=String(process.env.SUPABASE_URL||'').replace(/\/$/,'');
   const service=String(process.env.SUPABASE_SERVICE_ROLE_KEY||'');
   if(!url||!service)return r(501,{ok:false,error:'Faltan variables de Supabase'});
@@ -346,6 +353,27 @@ function normalizeRows(rows){
 }
 function inferCategory(name){const n=String(name||'');return /iphone/i.test(n)?'iPhone':/ipad/i.test(n)?'iPad':/macbook/i.test(n)?'MacBook':/imac/i.test(n)?'iMac':/airpod|audio|audifono|audífono|beats/i.test(n)?'Audio':/cable|cargador|case|forro|vidrio|magsafe|pencil|mouse|keyboard|airtag/i.test(n)?'Accesorios Apple':/\bmac\b|mac mini|mac pro/i.test(n)?'Mac':'Otro'}
 function slug(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,90)||'producto'}
+async function readPilotCatalog(clientId, clientSecret) {
+  const headers = {...H, 'Cache-Control': 'no-store', 'Netlify-CDN-Cache-Control': 'no-store'};
+  try {
+    if (!clientId || !clientSecret) throw new Error('Faltan credenciales del piloto');
+    const upstream = await fetch('https://catalogo-api.thinkstore.com.ve/catalog', {
+      headers: {'CF-Access-Client-Id': clientId, 'CF-Access-Client-Secret': clientSecret},
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!upstream.ok) throw new Error('Catálogo piloto no disponible');
+    const catalog = await upstream.json();
+    if (catalog?.ok !== true || !Array.isArray(catalog.variants) ||
+        !Array.isArray(catalog.inventory_products) || !Array.isArray(catalog.catalog_images)) {
+      throw new Error('Respuesta incompleta del catálogo piloto');
+    }
+    return {...r(200, catalog), headers};
+  } catch {
+    return {...r(503, {ok: false, error: 'Catálogo piloto no disponible'}), headers};
+  }
+}
+
 function r(statusCode,body){return{statusCode,headers:H,body:JSON.stringify(body)}}
 async function authorizeAdmin(event,url,service){
   const legacy=String(event.headers['x-admin-secret']||event.headers['X-Admin-Secret']||'').trim();
