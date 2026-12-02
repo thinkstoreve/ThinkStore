@@ -89,6 +89,26 @@ async function getJson(url,headers){
 exports.handler=async(event)=>{
   if(event.httpMethod==='OPTIONS')return {statusCode:200,headers:H,body:''};
   if(event.httpMethod!=='GET')return out(405,{ok:false,error:'Método no permitido'});
+  const clientId=process.env.CATALOG_ACCESS_CLIENT_ID;
+  const clientSecret=process.env.CATALOG_ACCESS_CLIENT_SECRET;
+  if(clientId||clientSecret){
+    try{
+      if(!clientId||!clientSecret)throw new Error('Faltan credenciales del catálogo');
+      const response=await fetch('https://catalogo-api.thinkstore.com.ve/service-parts',{
+        headers:{'CF-Access-Client-Id':clientId,'CF-Access-Client-Secret':clientSecret},
+        redirect:'error',
+        signal:AbortSignal.timeout(10000)
+      });
+      if(!response.ok)throw new Error('Error en la API de Servicio Técnico');
+      const data=await response.json();
+      if(data?.ok!==true||!Array.isArray(data.items)||!data.items.length){
+        throw new Error('Respuesta incompleta del catálogo');
+      }
+      return out(200,data);
+    }catch{
+      return out(503,{ok:false,error:'Catálogo de Servicio Técnico no disponible temporalmente'});
+    }
+  }
   const base=clean(process.env.SUPABASE_URL).replace(/\/$/,'');
   const service=clean(process.env.SUPABASE_SERVICE_ROLE_KEY);
   if(!base||!service)return out(501,{ok:false,error:'Faltan variables de Supabase'});
