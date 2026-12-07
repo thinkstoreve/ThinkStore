@@ -81,3 +81,5 @@ exports.handler=async(event={})=>{
 exports.stageFor=stageFor;exports.copy=copy;exports.candidates=candidates;exports.once=once;
 
 exports.testCandidate=testCandidate;
+const localHandler=exports.handler;
+exports.handler=event=>require('./_whatsapp-proxy').route(event,'whatsapp-debt-reminders',localHandler);
