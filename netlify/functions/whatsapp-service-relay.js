@@ -32,3 +32,5 @@ exports.handler=async event=>{
    return reply(400,{ok:false,error:'unsupported_action'});
  }catch(e){console.error('WhatsApp relay',e.message);return reply(502,{ok:false,error:'relay_failed'})}
 };
+const localHandler=exports.handler;
+exports.handler=event=>require('./_whatsapp-proxy').route(event,'whatsapp-service-relay',localHandler);
