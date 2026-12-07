@@ -5,3 +5,5 @@ exports.handler=event=>C.withChannel('meta-us',async()=>{
  if(event.httpMethod==='POST'&&!c.enabled)return {statusCode:503,body:JSON.stringify({ok:false,error:'Canal pendiente de activación'})};
  return Webhook.handler(event);
 });
+const localHandler=exports.handler;
+exports.handler=event=>require('./_whatsapp-proxy').route(event,'whatsapp-us-webhook',localHandler);
