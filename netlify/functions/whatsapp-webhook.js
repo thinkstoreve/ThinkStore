@@ -73,5 +73,7 @@ exports.handler=async(event)=>{
       }
     });}
     return out(200,{ok:true});
-  }catch(e){console.error('whatsapp-webhook',e);return out(200,{ok:false,error:e.message});}
+  }catch(e){console.error('whatsapp-webhook',e);return out(process.env.WHATSAPP_STRICT_LOGGING==='true'?503:200,{ok:false,error:e.message});}
 };
+const localHandler=exports.handler;
+exports.handler=event=>require('./_whatsapp-proxy').route(event,'whatsapp-webhook',localHandler);
