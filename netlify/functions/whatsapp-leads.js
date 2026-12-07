@@ -9,3 +9,5 @@ exports.handler = async function(event) {
     })
   };
 };
+const localHandler=exports.handler;
+exports.handler=event=>require('./_whatsapp-proxy').route(event,'whatsapp-leads',localHandler);
