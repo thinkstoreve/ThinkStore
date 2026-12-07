@@ -8,7 +8,8 @@ process.env.WHATSAPP_SERVER_MODE = 'true';
 const routes = new Map([
   'whatsapp-admin', 'whatsapp-workspace', 'whatsapp-media', 'whatsapp-webhook',
   'whatsapp-us-webhook', 'whatsapp-service-relay', 'whatsapp-debt-reminders',
-  'whatsapp-leads'
+  'whatsapp-leads', 'instagram-admin', 'instagram-webhook',
+  'instagram-process-background'
 ].map(name => [name, require(`../netlify/functions/${name}`).handler]));
 
 const port = Number(process.env.WHATSAPP_SERVER_PORT || 8091);
