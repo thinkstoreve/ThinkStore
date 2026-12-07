@@ -44,3 +44,5 @@ const handle=async event=>{
 };
 
 exports.handler=async event=>{try{return await C.withChannel(C.requestChannel(event),()=>handle(event));}catch(e){return out(e.status||503,{ok:false,error:e.status?e.message:'No se pudo abrir el canal de WhatsApp.'});}};
+const localHandler=exports.handler;
+exports.handler=event=>require('./_whatsapp-proxy').route(event,'whatsapp-media',localHandler);

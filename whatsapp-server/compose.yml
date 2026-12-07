@@ -1,0 +1,15 @@
+services:
+  thinkstore-whatsapp:
+    build:
+      context: ..
+      dockerfile: whatsapp-server/Dockerfile
+    container_name: thinkstore-whatsapp
+    network_mode: host
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      WHATSAPP_SERVER_MODE: "true"
+      WHATSAPP_SERVER_BIND: 127.0.0.1
+      WHATSAPP_SERVER_PORT: 8091
+      WHATSAPP_STRICT_LOGGING: "true"

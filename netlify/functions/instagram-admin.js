@@ -3,7 +3,7 @@ const I=require('./_instagram');
 const C=require('./_whatsapp-core');
 const {authenticate}=require('./requests-inbox');
 const out=(statusCode,body)=>({statusCode,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(body)});
-exports.handler=async event=>{try{
+const localHandler=async event=>{try{
  if(event.httpMethod!=='POST')return out(405,{ok:false,error:'Método no permitido.'});
  const user=await authenticate(event);if(!user.ok||!user.user_id||!['admin','superadmin','gerente','vendedor','soporte','recepcion'].includes(C.norm(user.role)))return out(401,{ok:false,error:'Inicia sesión con una cuenta del equipo.'});
  let b;try{b=JSON.parse(event.body||'{}');}catch{return out(400,{ok:false,error:'JSON inválido.'});}
@@ -20,3 +20,4 @@ exports.handler=async event=>{try{
  if(['draft','save_draft','notes','save_note'].includes(action)){const draft=action.includes('draft'),k=I.key(draft?'draft:'+user.user_id:'note',sid);if(action==='draft'||action==='notes'){const r=await I.record(k);return out(200,{ok:true,text:r?.payload?.text||'',updated_at:r?.updated_at||null,...(draft?{button:null,footer:'',client_id:r?.payload?.client_id||null}:{})});}await I.put(k,{text:C.clean(b.text,draft?4000:6000),author:user.user_id,...(draft?{client_id:/^[a-f\d-]{36}$/i.test(b.client_id||'')?b.client_id:null}:{})});return out(200,{ok:true});}
  return out(400,{ok:false,error:'Acción no compatible con Instagram.'});
  }catch(e){return out(e.status||503,{ok:false,error:e.status?e.message:'No se pudo actualizar Instagram. Reintenta en unos segundos.'});}};
+exports.handler=event=>require('./_whatsapp-proxy').route(event,'instagram-admin',localHandler);

@@ -1,0 +1,12 @@
+node_modules
+.git
+.env
+.env.*
+!whatsapp-server/.env.example
+**/.env
+**/.env.*
+!**/.env.example
+tests
+coverage
+.DS_Store
+*.zip
