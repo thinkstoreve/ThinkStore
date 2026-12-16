@@ -996,7 +996,7 @@ async function sendCampaign(mode='campaign'){
     const res=await fetch('/.netlify/functions/send-campaign',{method:'POST',headers,body:JSON.stringify(payload)});
     const responseText=await res.text();let data={};try{data=responseText?JSON.parse(responseText):{}}catch(_){data={error:responseText}}
     if(!res.ok||!data.ok)throw new Error(data.error||data.errors?.[0]||`La función de campañas respondió HTTP ${res.status}.`);
-    const sources=data.sources?` · Registrados: ${data.sources.registered||0} · Ventas directas: ${data.sources.direct_sales||0} · Newsletter: ${data.sources.newsletter||0} · Manuales: ${data.sources.manual||0}`:'';
+    const src=data.sources||{},loaded=Array.isArray(src.loaded)?new Set(src.loaded):new Set(['registered','direct_sales','newsletter']);const sourceParts=[];if(loaded.has('registered'))sourceParts.push(`Registrados: ${src.registered||0}`);if(loaded.has('imported'))sourceParts.push(`Importados: ${src.imported||0} (FileMaker: ${src.filemaker||0})`);if(loaded.has('direct_sales'))sourceParts.push(`Ventas directas: ${src.direct_sales||0}`);if(loaded.has('newsletter'))sourceParts.push(`Newsletter: ${src.newsletter||0}`);if(src.manual)sourceParts.push(`Manuales: ${src.manual}`);const sources=sourceParts.length?' · '+sourceParts.join(' · '):'';
     const detail=data.failed?` · Fallidos: ${data.failed}${data.errors?.length?' · '+data.errors.join(' | '):''}`:'';
     showCampaignResult(data.failed?'error':'success',`${mode==='test'?'Prueba enviada':'Campaña completada'}: ${data.sent||0} de ${data.total||0} correos${sources}${detail}`);
     if(mode==='campaign')loadCampaignHistory();
@@ -3138,8 +3138,7 @@ async function boot(){
     }).catch(err=>console.warn('ThinkStore datos reales:',err));
 
     if(realRefreshTimer)clearInterval(realRefreshTimer);
-    // Refresca datos operativos cada dos minutos para reducir lecturas repetidas.
-    realRefreshTimer=setInterval(autoRefreshRealData,120000);
+    realRefreshTimer=setInterval(autoRefreshRealData,30000);
   }else if(r==='cliente'){
     Promise.resolve(refreshClientRealData({silent:true})).then(()=>{
       tsSafeCall(()=>refreshKpis(),'client kpis');
