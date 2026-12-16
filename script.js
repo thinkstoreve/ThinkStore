@@ -1084,8 +1084,7 @@ async function tsSaveCheckoutUser(patch){
     cedula_rif:tsCustomerDocument(proposed)||null,
     direccion:String(proposed.address||'').trim(),
     ciudad:String(proposed.city||'').trim(),
-    estado:String(proposed.state||'').trim(),
-    referencia:String(proposed.ref||'').trim()
+    estado:String(proposed.state||'').trim()
   };
   const existing=await window.tsSupabase.from('clientes').select('id').eq('id',uid).maybeSingle();
   if(existing.error)throw existing.error;
