@@ -252,6 +252,34 @@ exports.handler=async(event)=>{
     return r(200,{ok:true,updated:Array.isArray(out)?out.length:0,variants:out});
   }
 
+  if(body.action==='create_variant'){
+    const product_name=String(body.product_name||'').trim();
+    const model=String(body.model||'').trim()||null;
+    const color=String(body.color||'').trim()||null;
+    const capacity=String(body.capacity||'').trim()||null;
+    const condition=String(body.condition||'Nuevo').trim()||'Nuevo';
+    const price=Number(body.price_usd||0),stock=Number(body.stock_on_hand||0),minimum=Number(body.stock_min||0);
+    let sku=String(body.sku||'').trim();
+    if(!product_name)return r(400,{ok:false,error:'Producto requerido'});
+    if(!model&&!color&&!capacity)return r(400,{ok:false,error:'Indica al menos modelo, color o capacidad para identificar la variante'});
+    if(!Number.isFinite(price)||price<0)return r(400,{ok:false,error:'Precio inválido'});
+    if(!Number.isInteger(stock)||stock<0||!Number.isInteger(minimum)||minimum<0)return r(400,{ok:false,error:'Stock o mínimo inválido'});
+    const parent=await fetch(`${url}/rest/v1/inventory_variants?select=id&product_name=eq.${encodeURIComponent(product_name)}&limit=1`,{headers:sh});
+    const parentRows=await parent.json().catch(()=>[]);
+    if(!parent.ok)return r(parent.status,{ok:false,error:'No se pudo verificar el producto'});
+    if(!Array.isArray(parentRows)||!parentRows.length)return r(404,{ok:false,error:'No existe ese producto en el inventario. Créalo primero.'});
+    if(!sku)sku=[product_name,model,color,capacity,condition].filter(Boolean).join('-').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,52)+'-'+Date.now().toString(36);
+    const dup=await fetch(`${url}/rest/v1/inventory_variants?select=id&sku=eq.${encodeURIComponent(sku)}&limit=1`,{headers:sh});
+    const dupRows=await dup.json().catch(()=>[]);
+    if(dup.ok&&Array.isArray(dupRows)&&dupRows.length)return r(409,{ok:false,error:'Ese SKU ya existe. Usa otro código o déjalo vacío para generarlo.'});
+    const variant={sku,product_name,model,color,capacity,condition,stock_on_hand:stock,stock_reserved:0,stock_sold:0,stock_min:minimum,price_usd:Math.round(price*100)/100,active:true};
+    const vr=await fetch(`${url}/rest/v1/inventory_variants`,{method:'POST',headers:{...sh,Prefer:'return=representation'},body:JSON.stringify(variant)});
+    const out=await vr.json().catch(()=>[]);
+    if(!vr.ok)return r(vr.status,{ok:false,error:'No se pudo añadir la variante al inventario',details:out});
+    try{await fetch(`${url}/rest/v1/admin_audit_log`,{method:'POST',headers:sh,body:JSON.stringify({actor_email:auth.email||null,action:'inventory_variant_created',entity_type:'inventory_variant',entity_id:String(out[0]?.id||''),after_data:{sku,product_name,model,color,capacity,condition,stock_on_hand:stock,stock_min:minimum,price_usd:Math.round(price*100)/100}})})}catch(_){ }
+    return r(200,{ok:true,variant:out[0]||variant});
+  }
+
   if(body.action==='create_product'){
     const product_name=String(body.product_name||'').trim();
     const category=String(body.category||'').trim();
