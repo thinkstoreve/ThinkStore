@@ -3138,7 +3138,8 @@ async function boot(){
     }).catch(err=>console.warn('ThinkStore datos reales:',err));
 
     if(realRefreshTimer)clearInterval(realRefreshTimer);
-    realRefreshTimer=setInterval(autoRefreshRealData,30000);
+    // Refresca datos operativos cada dos minutos para reducir lecturas repetidas.
+    realRefreshTimer=setInterval(autoRefreshRealData,120000);
   }else if(r==='cliente'){
     Promise.resolve(refreshClientRealData({silent:true})).then(()=>{
       tsSafeCall(()=>refreshKpis(),'client kpis');
