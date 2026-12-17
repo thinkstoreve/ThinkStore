@@ -246,12 +246,17 @@ exports.handler = async function(event) {
     }
   }
 
+  function collectionAtDelivery(p){
+    const method=norm(p?.metodo_pago||p?.payment_method||'');
+    const channel=norm(p?.channel||p?.order_channel||p?.canal||'');
+    return channel!=='presencial'&&/^(efectivo(?: usd| bs)?|punto de venta(?: bs)?|pos)$/.test(method);
+  }
   function paymentLockInfo(p){
     const explicit=norm(p?.payment_decision||'');
     if(explicit)return{decision:explicit,locked:p?.payment_decision_locked===true};
     const st=norm(p?.estado||'');
     if(st.includes('rechaz'))return{decision:'rejected',locked:true,legacy:true};
-    if(/pago verificado|preparando|transito|enviado|entregado|disponible/.test(st))return{decision:'approved',locked:true,legacy:true};
+    if(!collectionAtDelivery(p)&&/pago verificado|preparando|transito|enviado|entregado|disponible/.test(st))return{decision:'approved',locked:true,legacy:true};
     return{decision:'',locked:false};
   }
   function managerRoleAllowed(){
@@ -333,6 +338,7 @@ exports.handler = async function(event) {
     }
 
     if(action==='payment_decision'){
+      if(collectionAtDelivery(found))return reply(409,{ok:false,collection_at_delivery:true,error:'Este pedido se cobra al entregar. Confirma el pago al marcar el pedido como Entregado y confirmar que recibiste el efectivo o el pago por POS.'});
       const info=paymentLockInfo(found); if(info.locked)return reply(409,{ok:false,locked:true,error:'La decisión de pago está bloqueada. Solicita a Gerencia el desbloqueo antes de cambiarla.'});
       const approved=body.approved===true||clean(body.approved)==='true';
       const decision=approved?'approved':'rejected'; const status=approved?'Pago verificado':'Pago rechazado';
@@ -413,7 +419,7 @@ exports.handler = async function(event) {
     const notePaymentReady=()=>{
       const st=norm(found.estado||found.status||'');
       const lock=paymentLockInfo(found);
-      return lock.decision==='approved'||/pago verificado|preparando|comprando proveedor|transito|disponible|enviado|entregado/.test(st);
+      return lock.decision==='approved'||(!collectionAtDelivery(found)&&/pago verificado|preparando|comprando proveedor|transito|disponible|enviado|entregado/.test(st));
     };
 
     if(action==='update_discount'){
@@ -478,14 +484,21 @@ exports.handler = async function(event) {
         return reply(409,{ok:false,locked:true,error:'El pago fue rechazado y la decisión está protegida. Gerencia debe desbloquearla antes de continuar el pedido.'});
       }
     }
-    const alreadyPaid=lock.decision==='approved'||/pago verificado|preparando|comprando proveedor|transito|disponible|enviado|entregado/.test(norm(found.estado));
-    if(!alreadyPaid&&/pago verificado|preparando|comprando proveedor|transito|disponible|enviado|entregado/.test(target))return reply(409,{ok:false,error:'Confirma primero el abono con Aprobar pago. Después podrás preparar, enviar o entregar el pedido.'});
+    const collectAtDelivery=collectionAtDelivery(found);
+    const alreadyPaid=lock.decision==='approved'||(!collectAtDelivery&&/pago verificado|preparando|comprando proveedor|transito|disponible|enviado|entregado/.test(norm(found.estado)));
+    const fulfillmentStatus=/preparando|comprando proveedor|transito|disponible|enviado|entregado/.test(target);
+    if(!alreadyPaid&&fulfillmentStatus&&!(collectAtDelivery&&target!=='pago verificado'))return reply(409,{ok:false,error:'Confirma primero el abono con Aprobar pago. Después podrás preparar, enviar o entregar el pedido.'});
     if(alreadyPaid&&/verificando|por verificar/.test(target))return reply(409,{ok:false,error:'El pago ya está confirmado. Solicita a Gerencia el desbloqueo para corregirlo.'});
-    const payload={estado:nextStatus}; if(guide)payload.numero_guia=guide;
+    const confirmsDelivery=collectAtDelivery&&/entreg/.test(target);
+    if(confirmsDelivery&&body.confirm_collection!==true)return reply(409,{ok:false,collection_confirmation_required:true,error:'Antes de cerrar el pedido, confirma que fue entregado y que recibiste el pago seleccionado.'});
+    const now=new Date().toISOString();
+    const payload={estado:nextStatus};
+    if(confirmsDelivery)Object.assign(payload,{payment_decision:'approved',payment_decision_locked:true,payment_decision_at:now,payment_decision_by:auth.email||auth.user_id||auth.mode||'panel'});
+    if(guide)payload.numero_guia=guide;
     const updated=await updatePedido(found,payload);
     const changed=Array.isArray(updated)?updated[0]:found;
-    try{await sb('order_status_history',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({pedido_id:found.id,estado:nextStatus,nota:body.note||'Actualizado desde panel ThinkStore'})})}catch(_){ }
-    try{await sb('admin_audit_log',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({actor_email:auth.email||auth.mode||null,action:'update_order_status',entity_type:'pedido',entity_id:String(found.id),before_data:{estado:before},after_data:{estado:nextStatus,numero_guia:guide||null}})})}catch(_){ }
+    try{await sb('order_status_history',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({pedido_id:found.id,estado:nextStatus,nota:body.note||(confirmsDelivery?'Cobro contra entrega confirmado al entregar por '+clean(found.metodo_pago)+'.':'Actualizado desde panel ThinkStore')})})}catch(_){ }
+    try{await sb('admin_audit_log',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({actor_email:auth.email||auth.mode||null,action:'update_order_status',entity_type:'pedido',entity_id:String(found.id),before_data:{estado:before},after_data:{estado:nextStatus,numero_guia:guide||null,payment_decision:confirmsDelivery?'approved':lock.decision||null,payment_collected:confirmsDelivery}})})}catch(_){ }
     const p=normalized(await fullPedido(changed));
     const statusResult=await send(statusEmail(p),p.customerEmail); await logEmail(p,'estado',statusResult);
     const whatsapp=await WhatsAppEvents.orderUpdate(p).catch(()=>({status:'error'}));
