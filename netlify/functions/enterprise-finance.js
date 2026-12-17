@@ -37,9 +37,10 @@ function quarterRange(key){
  return {start,end,startIso:start+'T00:00:00-04:00',endIso:end+'T23:59:59.999-04:00'};
 }
 function inRange(value,range){const d=safeDate(value);return d&&d>=new Date(range.startIso)&&d<=new Date(range.endIso)}
-function paymentApproved(o){const decision=norm(o.payment_decision),st=norm(o.estado||o.status);return decision==='approved'||/pago verificado|preparando pedido|comprando proveedor|transito|disponible para|enviado|entregado|completado/.test(st)}
+function orderCollectAtDelivery(o){const method=norm(o.metodo_pago||o.payment_method||o.payment||'');const channel=norm(o.order_channel||o.channel||o.canal||'online');return channel!=='presencial'&&/^(efectivo(?: usd| bs)?|punto de venta(?: bs)?|pos)$/.test(method)}
+function paymentApproved(o){const decision=norm(o.payment_decision),st=norm(o.estado||o.status);return decision==='approved'||(!orderCollectAtDelivery(o)&&/pago verificado|preparando pedido|comprando proveedor|transito|disponible para|enviado|entregado|completado/.test(st))}
 function orderCancelled(o){return /cancel|rechaz|anulad/.test(norm(o.estado||o.status))}
-function orderPending(o){return !orderCancelled(o)&&!paymentApproved(o)&&/pago por verificar|pago recibido|pendiente/.test(norm(o.estado||o.status))}
+function orderPending(o){return !orderCancelled(o)&&!paymentApproved(o)&&(orderCollectAtDelivery(o)||/pago por verificar|pago recibido|pendiente|preparando pedido|comprando proveedor|transito|disponible para|enviado|entregado/.test(norm(o.estado||o.status)))}
 function orderPaidDate(o){return o.payment_decision_at||o.updated_at||o.created_at||''}
 function serviceCancelled(o){return /cancel|no aprobado|rechaz/.test(norm(o.status))}
 function servicePendingAmount(o){return serviceCancelled(o)?0:Math.max(0,money(num(o.quote_amount)-num(o.amount_paid)))}
