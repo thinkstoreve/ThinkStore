@@ -45,7 +45,10 @@ exports.handler = async function(event) {
 
   const status=clean(order.estado||'Pedido recibido');
   const statusNorm=norm(status);
-  const approved=/pago verificado|preparando|comprando proveedor|transito|disponible|enviado|entregado/.test(statusNorm);
+  const paymentMethod=norm(order.metodo_pago||order.payment_method||'');
+  const orderChannel=norm(order.order_channel||order.channel||order.canal||'online');
+  const collectionAtDelivery=orderChannel!=='presencial'&&/^(efectivo(?: usd| bs)?|punto de venta(?: bs)?|pos)$/.test(paymentMethod);
+  const approved=norm(order.payment_decision||'')==='approved'||(!collectionAtDelivery&&/pago verificado|preparando|comprando proveedor|transito|disponible|enviado|entregado/.test(statusNorm));
   const canChangeDelivery=()=>{
     if(/entregado|cancelado|enviado|disponible|pago rechazado/.test(statusNorm))return false;
     if(/transito/.test(statusNorm)&&clean(order.numero_guia))return false;
@@ -62,9 +65,10 @@ exports.handler = async function(event) {
     const fields=['id','codigo','estado','metodo_pago','referencia_pago','metodo_envio','empresa_envio','numero_guia','total_usd','total_bs','subtotal_usd','discount_usd','discount_value','discount_reason','created_at','updated_at'];
     const safe=Object.fromEntries(fields.map(k=>[k,order[k]??null]));
     safe.items=(order.pedido_items||[]).map(i=>({producto:i.producto,color:i.color,capacidad:i.capacidad,cantidad:i.cantidad,precio_usd:i.precio_usd}));
-    return reply(200,{ok:true,pedido:safe,payment_verified:approved,note_pending:!approved});
+    return reply(200,{ok:true,pedido:safe,payment_verified:approved,collection_at_delivery:collectionAtDelivery,note_pending:!approved});
   }
   if(body.action==='report_payment'){
+    if(collectionAtDelivery)return reply(409,{ok:false,collection_at_delivery:true,error:'Este pedido se paga al recibirlo. No necesitas cargar referencia ni comprobante; el cobro se confirma al entregar.'});
     if(approved||order.payment_decision_locked===true||/cancelado|rechazado|entregado/.test(statusNorm))return reply(409,{ok:false,error:'Este pago ya está en una etapa protegida. Contacta con ThinkStore para corregirlo.'});
     const reference=clean(body.reference);if(reference.length<3||reference.length>160)return reply(400,{ok:false,error:'Escribe una referencia válida de 3 a 160 caracteres.'});
     try{
