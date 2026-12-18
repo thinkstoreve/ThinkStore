@@ -2212,16 +2212,8 @@ let tsPremiumNotifications=[];
 async function openSupportCenter(){
   const supportRoleAllowed=['tecnico','recepcion','soporte','logistica','admin','superadmin'].includes(role());
   if(!tsPlatformAllowed('support')&&!supportRoleAllowed){alert('Tu cuenta no tiene acceso al Centro de Servicio Técnico.');return}
-  try{
-    const headers=await adminApiHeaders({'Content-Type':'application/json'},{requireAuth:true});
-    const res=await fetch('/.netlify/functions/admin-sso',{method:'POST',headers,body:JSON.stringify({platform:'support'}),cache:'no-store'});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok||!data.ok||!data.url)throw new Error(data.error||'No se pudo abrir el Centro de Servicio Técnico');
-    location.assign(data.url);
-  }catch(e){
-    console.warn('Acceso directo a Soporte:',e);
-    location.assign('sso-entry.html?platform=support');
-  }
+  // Mostrar la pantalla animada de acceso antes de esperar la validación SSO.
+  location.assign('sso-entry.html?platform=support');
 }
 function openSupportApp(){return openSupportCenter()}
 function openPanelAppLauncher(){const cards=[['staff','ventas','App Ventas','Ventas presenciales'],['support','servicio','Soporte','Recepción y reparaciones'],['inventory','inventario','Inventory','Stock y movimientos'],['enterprise','enterprise','Enterprise','Resumen global'],['marketing','marketing','Marketing','Campañas y correos']].filter(([k])=>tsPlatformAllowed(k));showClientModal(`<div class="client-modal-head"><div><span class="client-eyebrow">ACCESO UNIFICADO</span><h2>ThinkStore</h2><p class="muted">Una cuenta. Todas tus plataformas autorizadas.</p></div><button class="client-modal-close" onclick="closeClientModal()">×</button></div><div class="ts-app-launcher ts-unified-launcher">${cards.map(([k,icon,title,desc])=>`<button onclick="openPlatformApp('${k}')">${tsPremiumIcon(icon)}<b>${title}</b><small>${desc}</small></button>`).join('')}</div>`)}
