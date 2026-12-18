@@ -33,18 +33,18 @@ exports.handler=async(event)=>{
     const shared=!sku&&(q.view==='catalog'||q.view==='variants');
     let complete=true;
     const baseSelect='id,sku,product_name,model,color,capacity,condition,chip,ram,stock_on_hand,stock_reserved,stock_sold,stock_min,price_usd,active';
-    let rr=await fetch(`${url}/rest/v1/inventory_variants?select=${baseSelect},cosmetic_grade,battery_health_pct,cosmetic_note&active=eq.true${sku}&order=product_name.asc`,{headers:sh});
+    let rr=await fetch(`${url}/rest/v1/inventory_variants?select=${baseSelect},cosmetic_grade,battery_health_pct,cosmetic_note&active=eq.true${sku}&order=product_name.asc&limit=1000`,{headers:sh});
     let rows=await rr.json().catch(()=>[]);
     let cosmeticGradeReady=true,batteryHealthReady=true;
     if(!rr.ok&&/cosmetic_grade|battery_health_pct|cosmetic_note|schema cache|column/i.test(String(rows?.message||rows?.details||rows?.hint||''))){
       const detail=String(rows?.message||rows?.details||rows?.hint||'');
       if(/cosmetic_grade/i.test(detail))cosmeticGradeReady=false;
       if(/battery_health_pct|cosmetic_note/i.test(detail))batteryHealthReady=false;
-      rr=await fetch(`${url}/rest/v1/inventory_variants?select=${baseSelect},cosmetic_grade&active=eq.true${sku}&order=product_name.asc`,{headers:sh});
+      rr=await fetch(`${url}/rest/v1/inventory_variants?select=${baseSelect},cosmetic_grade&active=eq.true${sku}&order=product_name.asc&limit=1000`,{headers:sh});
       rows=await rr.json().catch(()=>[]);
       if(!rr.ok&&/cosmetic_grade|schema cache|column/i.test(String(rows?.message||rows?.details||rows?.hint||''))){
         cosmeticGradeReady=false;
-        rr=await fetch(`${url}/rest/v1/inventory_variants?select=${baseSelect}&active=eq.true${sku}&order=product_name.asc`,{headers:sh});
+        rr=await fetch(`${url}/rest/v1/inventory_variants?select=${baseSelect}&active=eq.true${sku}&order=product_name.asc&limit=1000`,{headers:sh});
         rows=await rr.json().catch(()=>[]);
       }
     }
@@ -73,19 +73,19 @@ exports.handler=async(event)=>{
         }).filter(p=>p.id&&p.name&&p.active!==false);
       }
       if(!compact){
-      const cr=await fetch(`${url}/rest/v1/catalog_products?select=id,product_key,product_name,category,description,image_url,published,sort_order,created_at,updated_at&order=sort_order.asc,product_name.asc`,{headers:sh});
+      const cr=await fetch(`${url}/rest/v1/catalog_products?select=id,product_key,product_name,category,description,image_url,published,sort_order,created_at,updated_at&order=sort_order.asc,product_name.asc&limit=1000`,{headers:sh});
       if(cr.ok)catalog=await cr.json().catch(()=>[]);
       let imageColorReady=true;
-      let ir=await fetch(`${url}/rest/v1/catalog_product_images?select=id,product_key,image_url,storage_path,color_name,sort_order,is_primary,created_at&order=product_key.asc,sort_order.asc`,{headers:sh});
+      let ir=await fetch(`${url}/rest/v1/catalog_product_images?select=id,product_key,image_url,storage_path,color_name,sort_order,is_primary,created_at&order=product_key.asc,sort_order.asc&limit=1000`,{headers:sh});
       let imageRows=await ir.json().catch(()=>[]);
       if(!ir.ok&&/color_name|schema cache|column/i.test(String(imageRows?.message||imageRows?.details||imageRows?.hint||''))){
         imageColorReady=false;
-        ir=await fetch(`${url}/rest/v1/catalog_product_images?select=id,product_key,image_url,storage_path,sort_order,is_primary,created_at&order=product_key.asc,sort_order.asc`,{headers:sh});
+        ir=await fetch(`${url}/rest/v1/catalog_product_images?select=id,product_key,image_url,storage_path,sort_order,is_primary,created_at&order=product_key.asc,sort_order.asc&limit=1000`,{headers:sh});
         imageRows=await ir.json().catch(()=>[]);
       }
       if(ir.ok)catalogImages=(Array.isArray(imageRows)?imageRows:[]).map(x=>({...x,color_name:x.color_name||null}));
       var catalogImageColorReady=imageColorReady;
-      const catr=await fetch(`${url}/rest/v1/catalog_categories?select=id,name,description,sort_order,active,created_at,updated_at&order=sort_order.asc,name.asc`,{headers:sh});
+      const catr=await fetch(`${url}/rest/v1/catalog_categories?select=id,name,description,sort_order,active,created_at,updated_at&order=sort_order.asc,name.asc&limit=1000`,{headers:sh});
       complete=complete&&cr.ok&&ir.ok&&catr.ok;
       if(catr.ok){
         const loaded=await catr.json().catch(()=>[]);

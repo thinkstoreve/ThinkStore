@@ -77,21 +77,24 @@ exports.handler = async function(event) {
   try {
     // Live refreshes update orders/payments; keep the already loaded directory in the client.
     const includeDirectory=event.queryStringParameters?.refresh!=='live';
-    const clientes=includeDirectory?await get('clientes?select=*&order=created_at.desc'):null;
+    const clientes=includeDirectory?await get('clientes?select=id,nombre,correo,telefono,cedula_rif,direccion,ciudad,estado,metodo_envio_preferido,agencia_destino,created_at&order=created_at.desc,id.desc&limit=1000'):null;
     // Imported contacts are business records, without creating Auth accounts.
     if(includeDirectory)for(let offset=0;offset<20000;offset+=1000){
-      const page=await get('ts_customer_directory?select=*&source=neq.Registrado&order=id.asc&limit=1000&offset='+offset);
+      const page=await get('ts_customer_directory?select=id,nombre,correo,telefono,cedula_rif,direccion,ciudad,estado,created_at,source&source=neq.Registrado&order=id.asc&limit=1000&offset='+offset);
       clientes.push(...page);
       if(page.length<1000)break;
       if(offset===19000)throw new Error('El directorio supera el máximo de consulta.');
     }
 
     const pedidos = await getOptional([
-      'pedidos?select=*,clientes(*),pedido_items(*),order_status_history(*)&order=created_at.desc',
-      'pedidos?select=*,clientes(*),pedido_items(*)&order=created_at.desc',
-      'pedidos?select=*&order=created_at.desc',
-      'orders?select=*,order_items(*),order_status_history(*)&order=created_at.desc',
-      'orders?select=*&order=created_at.desc'
+      'pedidos?select=id,codigo,estado,metodo_pago,referencia_pago,metodo_envio,empresa_envio,numero_guia,created_at,updated_at,cliente_id,subtotal_usd,total_usd,total_bs,guest_name,guest_email,guest_document,guest_phone,guest_address,guest_city,guest_state,order_channel,sale_note,payment_decision,payment_decision_at,payment_decision_locked,discount_type,discount_value,discount_usd,discount_reason,bcv_rate,bcv_effective_date,bcv_source,bcv_checked_at,salesperson_user_id,salesperson_email,salesperson_name,pos_source,clientes(id,nombre,correo,telefono,cedula_rif,direccion,ciudad,estado,metodo_envio_preferido),pedido_items(id,pedido_id,producto,color,capacidad,cantidad,precio_usd,inventory_variant_id,sku,condicion,numero_serie,garantia_dias,chip,ram,model_code,features,item_note,image_url),order_status_history(id,pedido_id,estado,nota,created_at)&order=created_at.desc,id.desc&limit=1000',
+      'pedidos?select=id,codigo,estado,metodo_pago,referencia_pago,metodo_envio,empresa_envio,numero_guia,created_at,updated_at,cliente_id,subtotal_usd,total_usd,total_bs,guest_name,guest_email,guest_document,guest_phone,guest_address,guest_city,guest_state,order_channel,sale_note,payment_decision,payment_decision_at,payment_decision_locked,discount_type,discount_value,discount_usd,discount_reason,clientes(id,nombre,correo,telefono,cedula_rif,direccion,ciudad,estado,metodo_envio_preferido),pedido_items(id,pedido_id,producto,color,capacidad,cantidad,precio_usd,inventory_variant_id,sku,condicion,numero_serie,garantia_dias,chip,ram,model_code,features,item_note,image_url)&order=created_at.desc,id.desc&limit=1000',
+      'pedidos?select=id,codigo,estado,metodo_pago,referencia_pago,metodo_envio,empresa_envio,numero_guia,created_at,updated_at,cliente_id,subtotal_usd,total_bs,total_usd,guest_name,guest_email,guest_document,guest_phone,guest_address,guest_city,guest_state,order_channel,sale_note,payment_decision,payment_decision_at,payment_decision_locked,discount_type,discount_value,discount_usd,discount_reason&order=created_at.desc,id.desc&limit=1000',
+      // Compatibility path for installations whose SQL migrations do not yet
+      // expose one of the selected columns above.
+      'pedidos?select=*,clientes(*),pedido_items(*),order_status_history(*)&order=created_at.desc,id.desc&limit=1000',
+      'orders?select=*,order_items(*),order_status_history(*)&order=created_at.desc,id.desc&limit=1000',
+      'orders?select=*&order=created_at.desc,id.desc&limit=1000'
     ], []);
 
     const bajasCorreo=includeDirectory?[]:null;
@@ -102,7 +105,7 @@ exports.handler = async function(event) {
     }
 
     const comprobantesRaw = await getOptional([
-      'comprobantes?select=*&order=created_at.desc'
+      'comprobantes?select=id,pedido_id,monto,referencia,url_archivo,created_at&order=created_at.desc,id.desc&limit=1000'
     ], []);
 
     const comprobantes = (comprobantesRaw || []).map(c => ({ ...c, signed_url: '' }));
